@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>NEONROADS — ett SkyRoads-race</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#04020e; overflow:hidden; touch-action:none; }
+  #game { width:100vw; height:100vh; }
+  canvas { display:block; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+</head>
+<body>
+<div id="game"></div>
+<script>
+'use strict';
+
+/* =========================================================================
+   NEONROADS — SkyRoads-klon i Phaser 3 (pseudo-3D)
+   -------------------------------------------------------------------------
+   BANFORMAT (lätt att utöka till 10 banor):
+   Varje bana är en lista av strängar, 7 tecken breda.
+   Första strängen = startraden, sista = nära mållinjen.
+     '#' = golv          '.' = hål (rymden!)
+     'S' = fartplatta    'B' = lågt block (hoppa över eller upp på)
+     'T' = hög mur (kan INTE hoppas över från golvet — väj!)
+   Lägg till en ny bana genom att lägga till ett objekt i LEVELS.
+   ========================================================================= */
+
+const r = (s, n) => Array(n).fill(s);
+
+const PALETTES = [
+  { a:0x17215e, b:0x222f84, grid:0x4d6cff, block:0xff3d68, blockTop:0xff8aa6,
+    tall:0x7a2bd6, tallTop:0xb678ff, pad:0x00ffc8, accent:0x00e5ff },
+  { a:0x0b3d3a, b:0x125450, grid:0x21e6c1, block:0xffa53d, blockTop:0xffd089,
+    tall:0xff3d68, tallTop:0xff9ab5, pad:0xa6ff00, accent:0x21e6c1 },
+  { a:0x2c0c40, b:0x3d145a, grid:0xc24dff, block:0x00b4ff, blockTop:0x8fe3ff,
+    tall:0xff2079, tallTop:0xff7ab0, pad:0xffe600, accent:0xff2079 },
+];
+
+const LEVELS = [
+  {
+    name:'NEON GATE', speed:8.0, palette:0,
+    rows:[
+      ...r('#######',8),
+      ...r('##SSS##',2),
+      ...r('#######',5),
+      ...r('.......',3),
+      ...r('#######',5),
+      '###B###',
+      ...r('#######',4),
+      '#B###B#',
+      ...r('#######',4),
+      ...r('..###..',5),
+      ...r('#######',4),
+      ...r('.......',3),
+      ...r('#######',4),
+      '##B#B##',
+      ...r('#######',4),
+      ...r('###.###',5),
+      ...r('#######',3),
+      ...r('##SSS##',2),
+      ...r('#######',2),
+      ...r('.......',4),
+      ...r('#######',6),
+      '#T###T#',
+      ...r('#######',4),
+      ...r('####...',4),
+      ...r('...####',4),
+      ...r('#######',5),
+      '##BBB##',
+      ...r('#######',8),
+    ]
+  },
+  {
+    name:'CRYSTAL RUN', speed:9.5, palette:1,
+    rows:[
+      ...r('#######',6),
+      ...r('.#####.',4),
+      ...r('..###..',5),
+      ...r('.......',3),
+      ...r('..###..',4),
+      '..#B#..',
+      ...r('..###..',3),
+      ...r('#######',4),
+      '#B#B#B#',
+      ...r('#######',3),
+      ...r('#SSSSS#',2),
+      ...r('#######',3),
+      ...r('.......',4),
+      ...r('#######',4),
+      'T##B##T',
+      ...r('#######',3),
+      ...r('####...',3),
+      ...r('.......',2),
+      ...r('...####',3),
+      ...r('#######',4),
+      ...r('##TTT##',2),
+      ...r('#######',4),
+      ...r('#S###S#',2),
+      ...r('#######',2),
+      ...r('.......',5),
+      ...r('#######',6),
+      'B##T##B',
+      ...r('#######',3),
+      ...r('..###..',4),
+      '..#T#..',
+      ...r('..###..',3),
+      ...r('#######',7),
+    ]
+  },
+  {
+    name:'VOID SPRINT', speed:11.0, palette:2,
+    rows:[
+      ...r('#######',5),
+      ...r('##SSS##',2),
+      ...r('#######',3),
+      ...r('.......',4),
+      ...r('###.###',4),
+      '#B#.#B#',
+      ...r('###.###',3),
+      ...r('#######',3),
+      ...r('TT###TT',2),
+      ...r('#######',3),
+      ...r('.......',3),
+      ...r('..###..',3),
+      ...r('.......',3),
+      ...r('####...',3),
+      ...r('.......',2),
+      ...r('...####',3),
+      ...r('#######',3),
+      '#S#S#S#',
+      ...r('#######',2),
+      '##B#B##',
+      'B##B##B',
+      ...r('#######',3),
+      ...r('.......',5),
+      ...r('#######',4),
+      ...r('TTT#TTT',2),
+      ...r('#######',3),
+      ...r('.##.##.',4),
+      ...r('#######',3),
+      ...r('##SSS##',2),
+      ...r('.......',6),
+      ...r('#######',5),
+      '#T#B#T#',
+      ...r('#######',6),
+    ]
+  },
+];
+
+const TOTAL_PLANNED = 10;          // banor i den färdiga versionen
+const TILE_TOP = { '#':0, 'S':0, 'B':0.85, 'T':2.3 };
+
+// ---- fysik & vy ----------------------------------------------------------
+const GRAVITY   = 34;
+const JUMP_V    = 11.5;
+const STEER_V   = 6.5;     // max sidofart
+const VIEW      = 26;      // synliga rader framåt
+const SHIP_HALF = 0.28;    // halva skeppsbredden vid kollisionstest
+
+// ---- global state (i minnet — sparas inte mellan omladdningar) ----------
+const GameState = { bestTimes: {}, isTouch: ('ontouchstart' in window) || navigator.maxTouchPoints > 0 };
+
+// ---- lutningsstyrning ----------------------------------------------------
+let tiltEnabled = false;
+let tiltValue = 0;
+
+function handleOrientation(e) {
+  const g = e.gamma || 0, b = e.beta || 0;
+  let angle = 0;
+  if (screen.orientation && typeof screen.orientation.angle === 'number') angle = screen.orientation.angle;
+  else if (typeof window.orientation === 'number') angle = window.orientation;
+  let v;
+  if (angle === 90) v = b;
+  else if (angle === -90 || angle === 270) v = -b;
+  else v = g;
+  tiltValue = Phaser.Math.Clamp(v / 20, -1, 1);
+}
+
+async function enableTilt() {
+  if (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const p = await DeviceOrientationEvent.requestPermission();
+      if (p !== 'granted') return false;
+    } catch (err) { return false; }
+  }
+  window.addEventListener('deviceorientation', handleOrientation);
+  tiltEnabled = true;
+  return true;
+}
+
+function disableTilt() {
+  window.removeEventListener('deviceorientation', handleOrientation);
+  tiltEnabled = false;
+  tiltValue = 0;
+}
+
+// ---- hjälpfunktioner ------------------------------------------------------
+function shade(color, f) {
+  const rr = Math.min(255, ((color >> 16) & 255) * f) | 0;
+  const gg = Math.min(255, ((color >> 8) & 255) * f) | 0;
+  const bb = Math.min(255, (color & 255) * f) | 0;
+  return (rr << 16) | (gg << 8) | bb;
+}
+
+function fillQuad(g, p1, p2, p3, p4, color, alpha, strokeColor) {
+  g.fillStyle(color, alpha);
+  g.beginPath();
+  g.moveTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.lineTo(p3.x, p3.y); g.lineTo(p4.x, p4.y);
+  g.closePath();
+  g.fillPath();
+  if (strokeColor !== undefined) {
+    g.lineStyle(1, strokeColor, 0.32 * alpha);
+    g.strokePath();
+  }
+}
+
+function fmtTime(t) {
+  const m = Math.floor(t / 60);
+  const s = (t - m * 60).toFixed(1);
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function makeButton(scene, x, y, w, h, label, color, onClick) {
+  const c = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  g.fillStyle(0x0a1030, 0.92);
+  g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+  g.lineStyle(2, color, 1);
+  g.strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
+  const t = scene.add.text(0, 0, label, {
+    fontFamily: '"Arial Black", Arial, sans-serif',
+    fontSize: Math.round(h * 0.32) + 'px',
+    color: '#eaf6ff'
+  }).setOrigin(0.5);
+  c.add([g, t]);
+  c.setSize(w, h);
+  c.setInteractive({ useHandCursor: true });
+  c.on('pointerdown', () => c.setScale(0.95));
+  c.on('pointerout',  () => c.setScale(1));
+  c.on('pointerup',   () => { c.setScale(1); onClick(); });
+  return c;
+}
+
+function drawSpace(scene, depth) {
+  const W = scene.scale.width, H = scene.scale.height;
+  const g = scene.add.graphics().setDepth(depth);
+  // nebulosa-toner
+  g.fillStyle(0x0a0626, 1); g.fillRect(-W, 0, W * 3, H);
+  g.fillStyle(0x12093d, 0.7); g.fillEllipse(W * 0.3, H * 0.18, W * 1.2, H * 0.7);
+  g.fillStyle(0x250a3e, 0.45); g.fillEllipse(W * 0.85, H * 0.45, W * 0.9, H * 0.8);
+  // avlägsen planet
+  const px = W * 0.78, py = H * 0.16, pr = Math.min(W, H) * 0.09;
+  g.fillStyle(0x1d2f7a, 1); g.fillCircle(px, py, pr);
+  g.fillStyle(0x31499e, 1); g.fillCircle(px - pr * 0.25, py - pr * 0.25, pr * 0.78);
+  g.lineStyle(2, 0x6fd8ff, 0.5);
+  g.strokeEllipse(px, py, pr * 3.1, pr * 0.8);
+  // stjärnor
+  for (let i = 0; i < 150; i++) {
+    const a = 0.25 + Math.random() * 0.75;
+    g.fillStyle(Math.random() < 0.85 ? 0xffffff : 0x9fd9ff, a);
+    g.fillCircle(Math.random() * W * 2 - W * 0.5, Math.random() * H, Math.random() * 1.6 + 0.4);
+  }
+  return g;
+}
+
+/* =========================================================================
+   BOOT — genererar texturer
+   ========================================================================= */
+class BootScene extends Phaser.Scene {
+  constructor() { super('Boot'); }
+  create() {
+    // skeppet (sett snett bakifrån)
+    const g = this.make.graphics({ add: false });
+    // motorsken
+    g.fillStyle(0x00e5ff, 0.35); g.fillEllipse(64, 96, 70, 26);
+    // kropp
+    g.fillStyle(0x10162e, 1);
+    g.beginPath();
+    g.moveTo(64, 4); g.lineTo(112, 84); g.lineTo(86, 96); g.lineTo(64, 76);
+    g.lineTo(42, 96); g.lineTo(16, 84);
+    g.closePath(); g.fillPath();
+    // neonkant
+    g.lineStyle(4, 0x00e5ff, 1);
+    g.beginPath();
+    g.moveTo(64, 4); g.lineTo(112, 84); g.lineTo(86, 96); g.lineTo(64, 76);
+    g.lineTo(42, 96); g.lineTo(16, 84);
+    g.closePath(); g.strokePath();
+    // mittfena
+    g.fillStyle(0x1d2a55, 1);
+    g.beginPath(); g.moveTo(64, 14); g.lineTo(74, 80); g.lineTo(54, 80); g.closePath(); g.fillPath();
+    // cockpit
+    g.fillStyle(0xb46bff, 1); g.fillEllipse(64, 46, 18, 26);
+    g.fillStyle(0xe8ccff, 0.8); g.fillEllipse(61, 40, 7, 10);
+    // motorer
+    g.fillStyle(0x00ffc8, 1); g.fillEllipse(46, 90, 12, 7); g.fillEllipse(82, 90, 12, 7);
+    g.generateTexture('ship', 128, 104);
+    g.destroy();
+
+    // partikelgnista
+    const p = this.make.graphics({ add: false });
+    p.fillStyle(0xffffff, 1); p.fillCircle(8, 8, 8);
+    p.generateTexture('spark', 16, 16);
+    p.destroy();
+
+    this.scene.start('Menu');
+  }
+}
+
+/* =========================================================================
+   MENY
+   ========================================================================= */
+class MenuScene extends Phaser.Scene {
+  constructor() { super('Menu'); }
+
+  create() {
+    const W = this.scale.width, H = this.scale.height;
+    drawSpace(this, 0);
+
+    const cx = W / 2;
+    const titleSize = Math.round(Math.min(W * 0.13, 72));
+
+    this.add.text(cx, H * 0.13, 'NEONROADS', {
+      fontFamily: '"Arial Black", Arial, sans-serif',
+      fontSize: titleSize + 'px',
+      color: '#ffffff',
+      stroke: '#00e5ff', strokeThickness: Math.max(4, titleSize * 0.1),
+    }).setOrigin(0.5).setShadow(0, 0, '#00e5ff', 24, true, true);
+
+    this.add.text(cx, H * 0.13 + titleSize * 0.85, 'ETT RYMDRACE I SKYROADS ANDA', {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: Math.round(Math.min(W * 0.034, 17)) + 'px',
+      color: '#8fe9ff', letterSpacing: 2,
+    }).setOrigin(0.5);
+
+    // banknappar
+    const bw = Math.min(W * 0.78, 330), bh = Math.min(H * 0.085, 60);
+    const startY = H * 0.34;
+    LEVELS.forEach((lvl, i) => {
+      const best = GameState.bestTimes[i];
+      const label = 'BANA ' + (i + 1) + ' · ' + lvl.name + (best ? '   ★ ' + fmtTime(best) : '');
+      const col = PALETTES[lvl.palette].accent;
+      makeButton(this, cx, startY + i * (bh + 16), bw, bh, label, col,
+        () => this.scene.start('Game', { level: i, lives: 3 }));
+    });
+
+    this.add.text(cx, startY + LEVELS.length * (bh + 16) + 4,
+      'BANA 4–' + TOTAL_PLANNED + ' · KOMMER SNART', {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: Math.round(Math.min(W * 0.032, 15)) + 'px',
+      color: '#5a6aa0',
+    }).setOrigin(0.5);
+
+    // styrning
+    let y = H * 0.78;
+    if (GameState.isTouch) {
+      this.tiltBtn = makeButton(this, cx, y, bw, bh * 0.85,
+        'LUTNINGSSTYRNING: ' + (tiltEnabled ? 'PÅ' : 'AV'), 0xffe600,
+        async () => {
+          if (tiltEnabled) { disableTilt(); }
+          else { await enableTilt(); }
+          this.tiltBtn.list[1].setText('LUTNINGSSTYRNING: ' + (tiltEnabled ? 'PÅ' : 'AV'));
+        });
+      y += bh * 0.85 + 18;
+      this.add.text(cx, y, tiltHelp(), {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: Math.round(Math.min(W * 0.034, 15)) + 'px',
+        color: '#9fb3e8', align: 'center', wordWrap: { width: W * 0.86 },
+      }).setOrigin(0.5).setName('helpText');
+    } else {
+      this.add.text(cx, y + 10,
+        '←  →  STYR      MELLANSLAG  HOPPA      ↑ ↓  FART', {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: Math.round(Math.min(W * 0.03, 16)) + 'px',
+        color: '#9fb3e8',
+      }).setOrigin(0.5);
+    }
+
+    function tiltHelp() {
+      return tiltEnabled
+        ? 'Luta telefonen för att styra · tryck på HOPP-knappen'
+        : 'Styr med knapparna ◀ ▶ · tryck HOPP för att hoppa';
+    }
+
+    // bygg om vid stor storleksändring (rotation m.m.)
+    this._sz = W + 'x' + H;
+    this.scale.on('resize', () => {
+      const k = this.scale.width + 'x' + this.scale.height;
+      if (k !== this._sz) { this._sz = k; this.scene.restart(); }
+    });
+  }
+}
+
+/* =========================================================================
+   SPEL
+   ========================================================================= */
+class GameScene extends Phaser.Scene {
+  constructor() { super('Game'); }
+
+  init(data) {
+    this.levelIndex = data.level ?? 0;
+    this.lives = data.lives ?? 3;
+  }
+
+  create() {
+    const lvl = LEVELS[this.levelIndex];
+    this.lvl = lvl;
+    this.rows = lvl.rows;
+    this.L = lvl.rows.length;
+    this.pal = PALETTES[lvl.palette];
+
+    this.ship = {
+      x: 0, vx: 0, y: 0, vy: 0, z: 1,
+      speed: 0, targetSpeed: lvl.speed,
+      grounded: true, alive: true, finished: false,
+    };
+    this.runTime = 0;
+    this.coyote = 0;
+    this.jumpBuffer = 0;
+    this.over = false;
+
+    this.stars = drawSpace(this, 0);
+    this.trackGfx = this.add.graphics().setDepth(2);
+    this.hudGfx = this.add.graphics().setDepth(10);
+
+    this.shipSpr = this.add.image(0, 0, 'ship').setDepth(5);
+
+    this.engine = this.add.particles(0, 0, 'spark', {
+      speedY: { min: 40, max: 110 }, speedX: { min: -25, max: 25 },
+      scale: { start: 0.45, end: 0 }, alpha: { start: 0.9, end: 0 },
+      lifespan: 260, quantity: 2, tint: [0x00e5ff, 0x00ffc8],
+      emitting: true,
+    }).setDepth(4);
+
+    this.boom = this.add.particles(0, 0, 'spark', {
+      speed: { min: 60, max: 320 }, angle: { min: 0, max: 360 },
+      scale: { start: 1.0, end: 0 }, alpha: { start: 1, end: 0 },
+      lifespan: 700, gravityY: 300, emitting: false,
+      tint: [0xff3d68, 0xffe600, 0x00e5ff, 0xffffff],
+    }).setDepth(6);
+
+    // HUD-texter
+    const small = Math.round(Math.min(this.scale.width * 0.036, 16));
+    this.txtLevel = this.add.text(0, 0, 'BANA ' + (this.levelIndex + 1) + ' · ' + lvl.name, {
+      fontFamily: '"Arial Black", Arial', fontSize: small + 'px', color: '#cfe6ff',
+    }).setDepth(11);
+    this.txtLives = this.add.text(0, 0, '', {
+      fontFamily: 'Arial', fontSize: (small + 2) + 'px', color: '#ff5d84',
+    }).setOrigin(1, 0).setDepth(11);
+    this.txtSpeed = this.add.text(0, 0, '', {
+      fontFamily: '"Arial Black", Arial', fontSize: small + 'px', color: '#8fe9ff',
+    }).setOrigin(0, 1).setDepth(11);
+    this.txtTime = this.add.text(0, 0, '', {
+      fontFamily: 'Arial', fontSize: small + 'px', color: '#9fb3e8',
+    }).setOrigin(1, 1).setDepth(11);
+
+    // startmeddelande
+    const go = this.add.text(this.scale.width / 2, this.scale.height * 0.45, 'KÖR!', {
+      fontFamily: '"Arial Black", Arial',
+      fontSize: Math.round(Math.min(this.scale.width * 0.16, 90)) + 'px',
+      color: '#ffffff', stroke: '#00ffc8', strokeThickness: 6,
+    }).setOrigin(0.5).setDepth(20).setShadow(0, 0, '#00ffc8', 20, true, true);
+    this.tweens.add({ targets: go, alpha: 0, scale: 1.6, duration: 900, delay: 350, onComplete: () => go.destroy() });
+
+    // tangentbord
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.input.keyboard.addCapture('UP,DOWN,LEFT,RIGHT,SPACE');
+    this.keyR = this.input.keyboard.addKey('R');
+    this.keyEsc = this.input.keyboard.addKey('ESC');
+
+    // pekknappar
+    this.touch = { left: false, right: false };
+    if (GameState.isTouch) this.createTouchControls();
+  }
+
+  createTouchControls() {
+    const mk = (label, big) => {
+      const cont = this.add.container(0, 0).setDepth(12);
+      const rad = big ? 52 : 44;
+      const g = this.add.graphics();
+      g.fillStyle(0x0a1030, 0.55); g.fillCircle(0, 0, rad);
+      g.lineStyle(2, 0x00e5ff, 0.8); g.strokeCircle(0, 0, rad);
+      const t = this.add.text(0, 0, label, {
+        fontFamily: '"Arial Black", Arial', fontSize: (big ? 18 : 26) + 'px', color: '#eaf6ff',
+      }).setOrigin(0.5);
+      cont.add([g, t]);
+      cont.setSize(rad * 2.4, rad * 2.4);
+      cont.setInteractive();
+      cont.radius = rad;
+      return cont;
+    };
+    this.btnL = mk('◀', false);
+    this.btnR = mk('▶', false);
+    this.btnJ = mk('HOPP', true);
+
+    const press = (btn, on, off) => {
+      btn.on('pointerdown', on);
+      btn.on('pointerup', off);
+      btn.on('pointerout', off);
+    };
+    press(this.btnL, () => this.touch.left = true,  () => this.touch.left = false);
+    press(this.btnR, () => this.touch.right = true, () => this.touch.right = false);
+    this.btnJ.on('pointerdown', () => { this.jumpBuffer = 0.14; });
+  }
+
+  rowAt(row) {
+    if (row < 0) return '#######';
+    if (row < this.L) return this.rows[row];
+    if (row < this.L + 10) return '#######';   // utrullning efter mål
+    return null;
+  }
+
+  supportAt(z, x) {
+    const str = this.rowAt(Math.floor(z));
+    if (!str) return -Infinity;
+    let best = -Infinity;
+    for (const dx of [-SHIP_HALF, SHIP_HALF]) {
+      const c = Math.round(x + dx + 3);
+      if (c < 0 || c > 6) continue;
+      const t = TILE_TOP[str[c]];
+      if (t !== undefined && t > best) best = t;
+    }
+    return best;
+  }
+
+  tileUnder(z, x) {
+    const str = this.rowAt(Math.floor(z));
+    if (!str) return '.';
+    const c = Math.round(x + 3);
+    if (c < 0 || c > 6) return '.';
+    return str[c];
+  }
+
+  update(time, deltaMs) {
+    const dt = Math.min(deltaMs / 1000, 0.05);
+    const s = this.ship;
+    const W = this.scale.width, H = this.scale.height;
+
+    if (this.keyEsc && Phaser.Input.Keyboard.JustDown(this.keyEsc)) {
+      this.scene.start('Menu'); return;
+    }
+    if (this.keyR && Phaser.Input.Keyboard.JustDown(this.keyR) && !this.over) {
+      this.scene.restart({ level: this.levelIndex, lives: this.lives }); return;
+    }
+
+    if (s.alive && !s.finished) {
+      this.runTime += dt;
+
+      // ---- styrning ----
+      let steer = 0;
+      if (this.cursors.left.isDown)  steer -= 1;
+      if (this.cursors.right.isDown) steer += 1;
+      if (this.touch.left)  steer -= 1;
+      if (this.touch.right) steer += 1;
+      if (tiltEnabled && steer === 0) steer = tiltValue;
+      steer = Phaser.Math.Clamp(steer, -1, 1);
+
+      const targetVx = steer * STEER_V;
+      s.vx += (targetVx - s.vx) * Math.min(1, 12 * dt);
+      s.x = Phaser.Math.Clamp(s.x + s.vx * dt, -3.4, 3.4);
+
+      // ---- fart ----
+      const minSp = this.lvl.speed * 0.55, maxSp = this.lvl.speed * 1.35;
+      if (this.cursors.up.isDown)   s.targetSpeed = Math.min(maxSp, s.targetSpeed + 7 * dt);
+      if (this.cursors.down.isDown) s.targetSpeed = Math.max(minSp, s.targetSpeed - 9 * dt);
+
+      const boosting = s.grounded && this.tileUnder(s.z, s.x) === 'S';
+      if (boosting) {
+        s.speed = Math.min(this.lvl.speed * 1.8, s.speed + 16 * dt);
+      } else if (s.speed > s.targetSpeed) {
+        s.speed = Math.max(s.targetSpeed, s.speed - 3 * dt);
+      } else {
+        s.speed = Math.min(s.targetSpeed, s.speed + 8 * dt);
+      }
+      s.z += s.speed * dt;
+
+      // ---- hopp ----
+      if (Phaser.Input.Keyboard.JustDown(this.cursors.space)) this.jumpBuffer = 0.14;
+      this.jumpBuffer -= dt;
+      this.coyote = s.grounded ? 0.09 : this.coyote - dt;
+      if (this.jumpBuffer > 0 && this.coyote > 0) {
+        s.vy = JUMP_V; s.grounded = false;
+        this.coyote = 0; this.jumpBuffer = 0;
+      }
+
+      // ---- frontalkrock ----
+      const hFront = this.supportAt(s.z + 0.45, s.x);
+      if (hFront !== -Infinity && hFront - s.y > 0.4) {
+        this.crash(true);
+      }
+
+      // ---- vertikal fysik ----
+      if (s.alive) {
+        const h = this.supportAt(s.z + 0.15, s.x);
+        if (s.grounded) {
+          if (h === -Infinity || h < s.y - 0.05) {
+            s.grounded = false; s.vy = 0;          // kör ut över kanten
+          } else {
+            s.y = h;
+          }
+        } else {
+          s.vy -= GRAVITY * dt;
+          s.y += s.vy * dt;
+          if (s.vy <= 0 && h !== -Infinity && s.y <= h) {
+            s.y = h; s.vy = 0; s.grounded = true;
+          }
+          if (s.y < -3.2) this.crash(false);       // föll ner i rymden
+        }
+      }
+
+      // ---- mål ----
+      if (s.alive && s.z >= this.L + 1.2) this.finish();
+    }
+
+    if (s.finished) {
+      s.z += s.speed * dt;
+      s.y += 2.2 * dt;          // lyfter mot stjärnorna
+      s.speed += 4 * dt;
+    }
+
+    this.render(time);
+    this.renderHUD(W, H);
+  }
+
+  crash(explode) {
+    const s = this.ship;
+    if (!s.alive) return;
+    s.alive = false;
+    this.engine.emitting = false;
+    if (explode) {
+      this.boom.explode(40, this.shipSpr.x, this.shipSpr.y);
+      this.shipSpr.setVisible(false);
+      this.cameras.main.shake(260, 0.012);
+    } else {
+      this.cameras.main.shake(180, 0.006);
+    }
+    this.time.delayedCall(950, () => {
+      if (this.lives > 1) {
+        this.scene.restart({ level: this.levelIndex, lives: this.lives - 1 });
+      } else {
+        this.showPanel('SLUT PÅ SKEPP', 'Banan vann den här gången.', [
+          { label: 'FÖRSÖK IGEN', color: 0x00ffc8, cb: () => this.scene.restart({ level: this.levelIndex, lives: 3 }) },
+          { label: 'TILL MENYN', color: 0x4d6cff, cb: () => this.scene.start('Menu') },
+        ]);
+      }
+    });
+  }
+
+  finish() {
+    const s = this.ship;
+    s.finished = true;
+    this.engine.emitting = false;
+    const t = this.runTime;
+    const best = GameState.bestTimes[this.levelIndex];
+    if (!best || t < best) GameState.bestTimes[this.levelIndex] = t;
+
+    this.time.delayedCall(1100, () => {
+      const hasNext = this.levelIndex + 1 < LEVELS.length;
+      const btns = [];
+      if (hasNext) btns.push({
+        label: 'NÄSTA BANA →', color: 0x00ffc8,
+        cb: () => this.scene.start('Game', { level: this.levelIndex + 1, lives: 3 })
+      });
+      btns.push({ label: 'KÖR IGEN', color: 0xffe600, cb: () => this.scene.restart({ level: this.levelIndex, lives: 3 }) });
+      btns.push({ label: 'TILL MENYN', color: 0x4d6cff, cb: () => this.scene.start('Menu') });
+      this.showPanel('BANA KLAR!', 'Tid ' + fmtTime(t) + (t <= (best || Infinity) ? '  ·  NYTT REKORD ★' : ''), btns);
+    });
+  }
+
+  showPanel(title, subtitle, btns) {
+    if (this.over) return;
+    this.over = true;
+    const W = this.scale.width, H = this.scale.height;
+    const ov = this.add.container(0, 0).setDepth(60);
+    ov.add(this.add.rectangle(W / 2, H / 2, W * 2, H * 2, 0x020414, 0.8));
+    ov.add(this.add.text(W / 2, H * 0.28, title, {
+      fontFamily: '"Arial Black", Arial',
+      fontSize: Math.round(Math.min(W * 0.1, 56)) + 'px',
+      color: '#ffffff', stroke: '#00e5ff', strokeThickness: 5,
+    }).setOrigin(0.5).setShadow(0, 0, '#00e5ff', 18, true, true));
+    ov.add(this.add.text(W / 2, H * 0.28 + Math.min(W * 0.1, 56), subtitle, {
+      fontFamily: 'Arial', fontSize: Math.round(Math.min(W * 0.042, 19)) + 'px', color: '#8fe9ff',
+    }).setOrigin(0.5));
+    const bw = Math.min(W * 0.72, 320), bh = 56;
+    btns.forEach((b, i) => {
+      ov.add(makeButton(this, W / 2, H * 0.5 + i * (bh + 16), bw, bh, b.label, b.color, b.cb));
+    });
+  }
+
+  // ---------------------------------------------------------------- render
+  render(time) {
+    const W = this.scale.width, H = this.scale.height;
+    const s = this.ship;
+    const view = { cx: W / 2, horizon: H * 0.36, focal: Math.min(W, H * 1.15) * 0.95 };
+    const cam = { x: s.x * 0.55, y: 2.6 + Math.max(0, s.y) * 0.45, z: s.z - 4.4 };
+    const P = (x, y, z) => {
+      const dz = Math.max(z - cam.z, 0.05);
+      const k = view.focal / dz;
+      return { x: view.cx + (x - cam.x) * k, y: view.horizon + (cam.y - y) * k, k };
+    };
+
+    this.stars.x = -cam.x * 7;
+
+    const g = this.trackGfx;
+    g.clear();
+
+    const pal = this.pal;
+    const baseRow = Math.floor(s.z);
+    const order = [0, 6, 1, 5, 2, 4, 3];
+    const pulse = 0.6 + 0.4 * Math.sin(time / 130);
+
+    for (let row = baseRow + VIEW; row >= baseRow - 2; row--) {
+      const str = this.rowAt(row);
+      if (!str) continue;
+      const rel = row - s.z;
+      const fog = Phaser.Math.Clamp((VIEW - rel) / 7, 0, 1);
+      if (fog <= 0.02) continue;
+      const isFinish = row >= this.L && row < this.L + 2;
+      const z0 = row, z1 = row + 1;
+
+      for (const c of order) {
+        const ch = str[c];
+        const top = TILE_TOP[ch];
+        if (top === undefined) continue;
+        const x0 = c - 3.5, x1 = c - 2.5;
+
+        let topColor;
+        if (isFinish) topColor = ((row + c) % 2 === 0) ? 0xf2f6ff : 0x141a2e;
+        else if (ch === 'S') topColor = pal.pad;
+        else if (ch === 'B') topColor = pal.blockTop;
+        else if (ch === 'T') topColor = pal.tallTop;
+        else topColor = ((row + c) % 2 === 0) ? pal.a : pal.b;
+
+        if (top > 0) {
+          const faceCol = (ch === 'T') ? pal.tall : pal.block;
+          // synlig sidoyta
+          if (cam.x < x0) {
+            fillQuad(g, P(x0, 0, z0), P(x0, top, z0), P(x0, top, z1), P(x0, 0, z1), shade(faceCol, 0.5), fog);
+          } else if (cam.x > x1) {
+            fillQuad(g, P(x1, 0, z0), P(x1, top, z0), P(x1, top, z1), P(x1, 0, z1), shade(faceCol, 0.5), fog);
+          }
+          // framsida
+          fillQuad(g, P(x0, 0, z0), P(x1, 0, z0), P(x1, top, z0), P(x0, top, z0), faceCol, fog);
+          // ovansida
+          fillQuad(g, P(x0, top, z0), P(x1, top, z0), P(x1, top, z1), P(x0, top, z1), topColor, fog, pal.grid);
+        } else {
+          // bankant (tjocklek)
+          const skirt = shade(((row + c) % 2 === 0) ? pal.a : pal.b, 0.42);
+          fillQuad(g, P(x0, -0.45, z0), P(x1, -0.45, z0), P(x1, 0, z0), P(x0, 0, z0), skirt, fog);
+          const a = (ch === 'S') ? fog * pulse : fog;
+          fillQuad(g, P(x0, 0, z0), P(x1, 0, z0), P(x1, 0, z1), P(x0, 0, z1), topColor, a, pal.grid);
+        }
+      }
+    }
+
+    // skugga
+    const h = this.supportAt(s.z + 0.2, s.x);
+    if (h !== -Infinity && s.alive && !s.finished) {
+      const ps = P(s.x, h + 0.02, s.z + 0.3);
+      const sa = 0.42 * Phaser.Math.Clamp(1 - (s.y - h) / 3, 0.12, 1);
+      g.fillStyle(0x000000, sa);
+      g.fillEllipse(ps.x, ps.y, 0.85 * ps.k, 0.2 * ps.k);
+    }
+
+    // skeppet
+    const pp = P(s.x, s.y + 0.34, s.z + 0.2);
+    this.shipSpr.setPosition(pp.x, pp.y)
+      .setScale(pp.k * 0.0082)
+      .setRotation(-s.vx * 0.055);
+    if (this.engine.emitting) {
+      this.engine.setPosition(pp.x, pp.y + 46 * pp.k * 0.0082);
+    }
+  }
+
+  renderHUD(W, H) {
+    const g = this.hudGfx;
+    g.clear();
+    const s = this.ship;
+    const pad = 14;
+
+    // framstegsmätare
+    const barW = Math.min(W * 0.55, 420), barH = 8;
+    const bx = W / 2 - barW / 2, by = pad + 6;
+    g.fillStyle(0x0a1030, 0.7); g.fillRoundedRect(bx - 3, by - 3, barW + 6, barH + 6, 6);
+    g.lineStyle(1, this.pal.accent, 0.6); g.strokeRoundedRect(bx - 3, by - 3, barW + 6, barH + 6, 6);
+    const prog = Phaser.Math.Clamp(s.z / this.L, 0, 1);
+    g.fillStyle(this.pal.accent, 0.9); g.fillRoundedRect(bx, by, Math.max(6, barW * prog), barH, 4);
+
+    // fartmätare
+    const sw = Math.min(W * 0.3, 180), sx = pad, sy = H - pad;
+    const frac = Phaser.Math.Clamp(s.speed / (this.lvl.speed * 1.8), 0, 1);
+    g.fillStyle(0x0a1030, 0.7); g.fillRoundedRect(sx, sy - 10, sw, 10, 5);
+    g.fillStyle(frac > 0.78 ? 0x00ffc8 : 0x4d6cff, 0.95);
+    g.fillRoundedRect(sx, sy - 10, Math.max(6, sw * frac), 10, 5);
+
+    this.txtLevel.setPosition(pad, pad);
+    this.txtLives.setPosition(W - pad, pad).setText('▲'.repeat(this.lives));
+    this.txtSpeed.setPosition(pad, sy - 16).setText('FART ' + s.speed.toFixed(1));
+    this.txtTime.setPosition(W - pad, H - pad + 2).setText(fmtTime(this.runTime));
+
+    // pekknappar
+    if (this.btnL) {
+      this.btnL.setPosition(78, H - 92);
+      this.btnR.setPosition(192, H - 92);
+      this.btnJ.setPosition(W - 88, H - 96);
+      const hideLR = tiltEnabled;
+      this.btnL.setVisible(!hideLR);
+      this.btnR.setVisible(!hideLR);
+    }
+  }
+}
+
+/* ========================================================================= */
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  backgroundColor: '#04020e',
+  scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scene: [BootScene, MenuScene, GameScene],
+});
+</script>
+</body>
+</html>
