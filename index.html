@@ -755,16 +755,27 @@ function openLeaderboard(scene, startLevel) {
   const tabs = LEVELS.map((l, i) => `<button role="tab" data-i="${i}" style="--c:${hexCss(PALETTES[l.palette].accent)}">${i + 1}</button>`).join('');
   const el = UI.open(scene, `<h2>TOPPLISTA</h2><div class="nr-tabs" role="tablist">${tabs}</div>
     <div class="nr-lvl" id="lbLvl"></div><p class="nr-sub" id="lbMsg"></p><ol class="nr-list" id="lbList"></ol>
-    <div class="nr-btns"><button class="nr-btn" id="lbClose" style="--c:#4d6cff">STÄNG</button></div>`);
+    <div class="nr-btns"><button class="nr-btn" id="lbAll" style="--c:#ffe600">VISA HIGHSCORE</button>
+      <button class="nr-btn" id="lbClose" style="--c:#4d6cff">STÄNG</button></div>`);
+  let cur = startLevel || 0, all = false;
+  const allBtn = el.querySelector('#lbAll');
   const show = async i => {
+    cur = i;
+    allBtn.textContent = all ? 'VISA TOPP 10' : 'VISA HIGHSCORE';
     el.querySelectorAll('.nr-tabs button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.i === i)));
     const lvlEl = el.querySelector('#lbLvl');
     lvlEl.textContent = 'BANA ' + (i + 1) + ' · ' + LEVELS[i].name; lvlEl.style.setProperty('--c', hexCss(PALETTES[LEVELS[i].palette].accent));
     const msg = el.querySelector('#lbMsg'), list = el.querySelector('#lbList');
     msg.textContent = 'Laddar …'; list.innerHTML = '';
-    try { const rows = await LB.top(i + 1, 10); msg.textContent = 'De tio snabbaste'; renderList(list, rows, null); }
+    try {
+      const rows = await LB.top(i + 1, all ? 1000 : 10);
+      if (cur !== i) return;
+      msg.textContent = all ? (rows.length + (rows.length === 1 ? ' sparad tid' : ' sparade tider')) : 'De tio snabbaste';
+      renderList(list, rows, null);
+    }
     catch (e) { msg.textContent = 'Topplistan gick inte att hämta. Kolla nätet.'; }
   };
+  allBtn.addEventListener('click', () => { all = !all; show(cur); });
   el.querySelectorAll('.nr-tabs button').forEach(b => b.addEventListener('click', () => show(+b.dataset.i)));
   el.querySelector('#lbClose').addEventListener('click', () => UI.close());
   el.onkeydown = e => { if (e.key === 'Escape') UI.close(); };
@@ -781,12 +792,19 @@ function openFinish(scene, levelIndex, t, personal) {
     <div class="nr-save" id="fSave"><input id="fName" maxlength="16" placeholder="Ditt namn" autocomplete="off" aria-label="Ditt namn till topplistan">
       <button class="nr-btn" id="fBtn" style="--c:#ffe600">SPARA</button></div>
     <p class="nr-sub" id="fMsg" aria-live="polite">Spara din tid i topplistan!</p><ol class="nr-list" id="fList" hidden></ol>
-    <div class="nr-btns">${hasNext ? '<button class="nr-btn" id="fNext" style="--c:#00ffc8">NÄSTA BANA →</button>' : ''}
+    <div class="nr-btns"><button class="nr-btn" id="fAll" style="--c:#c24dff">VISA HIGHSCORE</button>${hasNext ? '<button class="nr-btn" id="fNext" style="--c:#00ffc8">NÄSTA BANA →</button>' : ''}
       <button class="nr-btn" id="fAgain" style="--c:#ffe600">KÖR IGEN</button>
       <button class="nr-btn" id="fMenu" style="--c:#4d6cff">TILL MENYN</button></div>`);
   const name = el.querySelector('#fName'), btn = el.querySelector('#fBtn'), msg = el.querySelector('#fMsg'), list = el.querySelector('#fList');
   try { name.value = localStorage.getItem('neonroads_name') || ''; } catch (e) {}
-  let saved = false;
+  let saved = false, myId = null, all = false;
+  const allBtn = el.querySelector('#fAll');
+  allBtn.addEventListener('click', async () => {
+    all = !all;
+    allBtn.textContent = all ? 'VISA TOPP 5' : 'VISA HIGHSCORE';
+    try { renderList(list, await LB.top(levelIndex + 1, all ? 1000 : 5), myId); list.hidden = false; }
+    catch (e) { msg.textContent = 'Topplistan gick inte att hämta. Kolla nätet.'; }
+  });
   const save = async () => {
     if (saved) return;
     const n = LB.clean(name.value);
@@ -794,9 +812,9 @@ function openFinish(scene, levelIndex, t, personal) {
     try { localStorage.setItem('neonroads_name', n); } catch (e) {}
     btn.disabled = true; msg.textContent = 'Sparar …';
     try {
-      const row = await LB.save(n, levelIndex + 1, ms); saved = true;
+      const row = await LB.save(n, levelIndex + 1, ms); saved = true; myId = row && row.id;
       el.querySelector('#fSave').hidden = true;
-      const [rank, rows] = await Promise.all([LB.rank(levelIndex + 1, ms).catch(() => null), LB.top(levelIndex + 1, 5)]);
+      const [rank, rows] = await Promise.all([LB.rank(levelIndex + 1, ms).catch(() => null), LB.top(levelIndex + 1, all ? 1000 : 5)]);
       msg.textContent = rank ? (rank === 1 ? 'Sparat! Du har banrekordet! 🏆' : 'Sparat! Du är på plats ' + rank + '.') : 'Sparat!';
       renderList(list, rows, row && row.id); list.hidden = false;
     } catch (e) { btn.disabled = false; msg.textContent = 'Det gick inte att spara. Kolla nätet och försök igen.'; }
