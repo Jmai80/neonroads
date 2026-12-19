@@ -37,6 +37,18 @@ const PALETTES = [
     tall:0xff3d68, tallTop:0xff9ab5, pad:0xa6ff00, accent:0x21e6c1 },
   { a:0x2c0c40, b:0x3d145a, grid:0xc24dff, block:0x00b4ff, blockTop:0x8fe3ff,
     tall:0xff2079, tallTop:0xff7ab0, pad:0xffe600, accent:0xff2079 },
+  // 3 SOLAR FLARE: solnedgång i orange och rosa
+  { a:0x4a1a12, b:0x642417, grid:0xff8a3d, block:0xffd23f, blockTop:0xfff09a,
+    tall:0xff3d68, tallTop:0xff9ab5, pad:0x00ffc8, accent:0xff8a3d },
+  // 4 ICE TOWERS: is i vitt och ljusblått
+  { a:0x16304f, b:0x1f4268, grid:0xbfeaff, block:0x8fd8ff, blockTop:0xeafaff,
+    tall:0x4d6cff, tallTop:0x9fb3ff, pad:0xff5dd2, accent:0xbfeaff },
+  // 5 TOXIC LANES: giftgrönt mot svart
+  { a:0x0e2a10, b:0x163a17, grid:0x8cff3d, block:0xd6ff3d, blockTop:0xf4ffb0,
+    tall:0x7a2bd6, tallTop:0xc08cff, pad:0xff3dd6, accent:0x8cff3d },
+  // 6 GLASS CANYON: turkos glas och guld
+  { a:0x0c2c3a, b:0x123d4f, grid:0x5ff2ff, block:0xffc23d, blockTop:0xffe7a0,
+    tall:0x00a3c4, tallTop:0x7fe8ff, pad:0xff4d6d, accent:0x5ff2ff },
 ];
 
 const LEVELS = [
@@ -148,6 +160,249 @@ const LEVELS = [
       ...r('#######',6),
     ]
   },
+  {
+    // Smala stigar och sidsteg: styr dig in på kanterna
+    name:'SOLAR FLARE', speed:11.5, palette:3,
+    rows:[
+      ...r('#######',6),
+      ...r('##SSS##',2),
+      ...r('#######',3),
+      ...r('.......',4),
+      ...r('#######',3),
+      ...r('####...',3),
+      ...r('##.....',4),
+      ...r('###....',2),
+      ...r('#######',3),
+      ...r('....###',2),
+      ...r('.....##',4),
+      ...r('....###',2),
+      ...r('#######',3),
+      '##B#B##',
+      ...r('#######',3),
+      ...r('..###..',3),
+      ...r('.......',4),
+      ...r('..###..',3),
+      ...r('#######',3),
+      'B##T##B',
+      ...r('#######',3),
+      ...r('#.#.#.#',5),
+      ...r('#######',3),
+      ...r('##SSS##',2),
+      ...r('.......',6),
+      ...r('#######',4),
+      '#T#B#T#',
+      ...r('#######',3),
+      ...r('###.###',3),
+      ...r('##...##',3),
+      ...r('#.....#',4),
+      ...r('##...##',2),
+      ...r('#######',4),
+      '##BBB##',
+      ...r('#######',7),
+    ]
+  },
+  {
+    // Hoppa upp på blocken, och från blocken över murarna
+    name:'ICE TOWERS', speed:12.0, palette:4,
+    rows:[
+      ...r('#######',6),
+      '###B###',
+      ...r('#######',3),
+      '#B###B#',
+      ...r('#######',4),
+      ...r('BBBBBBB',6),
+      'TTTTTTT',
+      ...r('#######',5),
+      ...r('..BBB..',4),
+      ...r('.......',3),
+      ...r('#######',4),
+      'B#B#B#B',
+      ...r('#######',3),
+      ...r('.......',5),
+      ...r('#######',4),
+      ...r('##BBB##',6),
+      '##TTT##',
+      ...r('##...##',2),
+      ...r('#######',4),
+      ...r('##SSS##',2),
+      ...r('.......',6),
+      ...r('#######',4),
+      ...r('BBBBBBB',6),
+      'TTTTTTT',
+      ...r('#######',8),
+    ]
+  },
+  {
+    // Enkelspår över rymden: byt spår, ibland mitt i luften
+    name:'TOXIC LANES', speed:12.5, palette:5,
+    rows:[
+      ...r('#######',6),
+      ...r('.#.#.#.',6),
+      ...r('#######',3),
+      ...r('#.#.#.#',6),
+      ...r('#######',3),
+      ...r('...#...',6),
+      ...r('.......',3),
+      ...r('.##....',4),
+      ...r('.......',3),
+      ...r('...##..',4),
+      ...r('#######',4),
+      'T#T#T#T',
+      ...r('#######',3),
+      ...r('##SSS##',2),
+      ...r('.......',7),
+      ...r('#######',4),
+      ...r('.#.#.#.',5),
+      ...r('.......',3),
+      ...r('#.#.#.#',4),
+      ...r('#######',3),
+      'T.T#T.T',
+      ...r('#######',7),
+    ]
+  },
+  {
+    // Små öar: bromsa (↓) för att landa på rätt ö
+    name:'GLASS CANYON', speed:13.0, palette:6,
+    rows:[
+      ...r('#######',7),
+      ...r('...#...',4),
+      ...r('..###..',3),
+      ...r('.......',3),
+      ...r('..###..',3),
+      ...r('.......',3),
+      ...r('..###..',3),
+      ...r('.......',3),
+      ...r('#######',4),
+      '##B#B##',
+      'B##B##B',
+      ...r('#######',3),
+      ...r('#..#..#',4),
+      ...r('#######',3),
+      ...r('BBBBBBB',6),
+      'TTTTTTT',
+      ...r('#######',3),
+      ...r('.......',5),
+      ...r('#######',3),
+      ...r('##.#.##',4),
+      ...r('#######',3),
+      ...r('##SSS##',2),
+      ...r('.......',7),
+      ...r('#######',7),
+    ]
+  },
+  {
+    // Fartplattor, långa hopp och slalom mellan murar
+    name:'HYPERDRIVE', speed:13.5, palette:0,
+    rows:[
+      ...r('#######',6),
+      ...r('##SSS##',3),
+      ...r('.......',8),
+      ...r('#######',4),
+      ...r('TTT#TTT',2),
+      ...r('#######',8),
+      ...r('T#TTTTT',2),
+      ...r('#######',13),
+      ...r('TTTTT#T',2),
+      ...r('#######',8),
+      ...r('#SSSSS#',3),
+      ...r('.......',9),
+      ...r('#######',4),
+      ...r('..###..',4),
+      ...r('.......',4),
+      ...r('..###..',4),
+      ...r('#######',3),
+      ...r('BBBBBBB',6),
+      'TTTTTTT',
+      ...r('#######',4),
+      ...r('SSSSSSS',3),
+      ...r('.......',11),
+      ...r('#######',8),
+    ]
+  },
+  {
+    // Smala öar i mörkret, nästan inget golv att vila på
+    name:'BLACK HOLE', speed:14.0, palette:1,
+    rows:[
+      ...r('#######',7),
+      ...r('...#...',5),
+      ...r('.......',4),
+      ...r('...#...',4),
+      ...r('.......',4),
+      ...r('.##....',4),
+      ...r('.......',4),
+      ...r('...###.',4),
+      ...r('.......',3),
+      ...r('..###..',4),
+      ...r('#######',3),
+      ...r('#.#.#.#',5),
+      ...r('#######',3),
+      'T#T#T#T',
+      ...r('#######',3),
+      ...r('BBBBBBB',6),
+      'TTTTTTT',
+      ...r('#######',3),
+      ...r('##SSS##',2),
+      ...r('.......',8),
+      ...r('..###..',6),
+      ...r('.......',4),
+      ...r('#######',8),
+    ]
+  },
+  {
+    // Finalen: allt på en gång, i högsta fart
+    name:'SUPERNOVA', speed:15.0, palette:2,
+    rows:[
+      ...r('#######',8),
+      ...r('##SSS##',2),
+      ...r('.......',8),
+      ...r('#######',3),
+      ...r('##.....',4),
+      ...r('###....',2),
+      ...r('#######',3),
+      ...r('.....##',4),
+      ...r('#######',3),
+      ...r('BBBBBBB',6),
+      'TTTTTTT',
+      ...r('#######',4),
+      ...r('...#...',5),
+      ...r('.......',4),
+      ...r('...##..',4),
+      ...r('#######',4),
+      'T#T#T#T',
+      ...r('#######',4),
+      ...r('#.#.#.#',5),
+      ...r('#######',4),
+      ...r('TTT#TTT',2),
+      ...r('#######',6),
+      ...r('T#TTTTT',2),
+      ...r('#######',11),
+      ...r('TTTTT#T',2),
+      ...r('#######',3),
+      ...r('.#.#.#.',4),
+      '#######',
+      ...r('#.#.#.#',4),
+      ...r('#######',4),
+      ...r('#SSSSS#',3),
+      ...r('.......',11),
+      ...r('#######',3),
+      ...r('##BBB##',6),
+      '##TTT##',
+      ...r('##...##',2),
+      ...r('#######',4),
+      ...r('..###..',3),
+      ...r('.......',3),
+      ...r('...#...',3),
+      ...r('.......',3),
+      ...r('...#...',3),
+      ...r('.......',3),
+      ...r('...#...',4),
+      ...r('.......',3),
+      ...r('.##....',4),
+      ...r('.......',3),
+      ...r('...##..',4),
+      ...r('#######',10),
+    ]
+  },
 ];
 
 const TOTAL_PLANNED = 10;          // banor i den färdiga versionen
@@ -160,8 +415,10 @@ const STEER_V   = 6.5;     // max sidofart
 const VIEW      = 26;      // synliga rader framåt
 const SHIP_HALF = 0.28;    // halva skeppsbredden vid kollisionstest
 
-// ---- global state (i minnet — sparas inte mellan omladdningar) ----------
-const GameState = { bestTimes: {}, isTouch: ('ontouchstart' in window) || navigator.maxTouchPoints > 0 };
+// ---- global state (rekorden sparas i webbläsaren mellan omladdningar) -----
+function loadBest() { try { return JSON.parse(localStorage.getItem('neonroads_best')) || {}; } catch (e) { return {}; } }
+function saveBest() { try { localStorage.setItem('neonroads_best', JSON.stringify(GameState.bestTimes)); } catch (e) {} }
+const GameState = { bestTimes: loadBest(), isTouch: ('ontouchstart' in window) || navigator.maxTouchPoints > 0 };
 
 // ---- lutningsstyrning ----------------------------------------------------
 let tiltEnabled = false;
@@ -224,19 +481,24 @@ function fmtTime(t) {
   return m + ':' + (s < 10 ? '0' : '') + s;
 }
 
-function makeButton(scene, x, y, w, h, label, color, onClick) {
+function makeButton(scene, x, y, w, h, label, color, onClick, sub) {
   const c = scene.add.container(x, y);
   const g = scene.add.graphics();
   g.fillStyle(0x0a1030, 0.92);
   g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
   g.lineStyle(2, color, 1);
   g.strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
-  const t = scene.add.text(0, 0, label, {
+  const t = scene.add.text(0, sub ? -h * 0.13 : 0, label, {
     fontFamily: '"Arial Black", Arial, sans-serif',
-    fontSize: Math.round(h * 0.32) + 'px',
+    fontSize: Math.round(h * (sub ? 0.28 : 0.32)) + 'px',
     color: '#eaf6ff'
   }).setOrigin(0.5);
   c.add([g, t]);
+  if (sub) {
+    c.add(scene.add.text(0, h * 0.24, sub, {
+      fontFamily: 'Arial, sans-serif', fontSize: Math.round(h * 0.22) + 'px', color: '#9fb3e8',
+    }).setOrigin(0.5));
+  }
   c.setSize(w, h);
   c.setInteractive({ useHandCursor: true });
   c.on('pointerdown', () => c.setScale(0.95));
@@ -321,7 +583,7 @@ class MenuScene extends Phaser.Scene {
     drawSpace(this, 0);
 
     const cx = W / 2;
-    const titleSize = Math.round(Math.min(W * 0.13, 72));
+    const titleSize = Math.round(Math.min(W * 0.13, 72, H * 0.12));
 
     this.add.text(cx, H * 0.13, 'NEONROADS', {
       fontFamily: '"Arial Black", Arial, sans-serif',
@@ -336,23 +598,31 @@ class MenuScene extends Phaser.Scene {
       color: '#8fe9ff', letterSpacing: 2,
     }).setOrigin(0.5);
 
-    // banknappar
-    const bw = Math.min(W * 0.78, 330), bh = Math.min(H * 0.085, 60);
-    const startY = H * 0.34;
+    // banknappar i två kolumner, med ditt bästa under namnet
+    const bw = Math.min(W * 0.78, 330), bh = Math.min(H * 0.085, 60);   // styrknappens storlek
+    const perCol = Math.ceil(LEVELS.length / 2);
+    const gap = Math.max(6, Math.min(12, H * 0.014));
+    const gridTop = H * 0.27, gridBottom = H * 0.73;
+    const lh = Math.min(56, (gridBottom - gridTop - (perCol - 1) * gap) / perCol);
+    const lw = Math.min((W * 0.94 - 12) / 2, 270);
     LEVELS.forEach((lvl, i) => {
+      const colI = Math.floor(i / perCol), rowI = i % perCol;
       const best = GameState.bestTimes[i];
-      const label = 'BANA ' + (i + 1) + ' · ' + lvl.name + (best ? '   ★ ' + fmtTime(best) : '');
-      const col = PALETTES[lvl.palette].accent;
-      makeButton(this, cx, startY + i * (bh + 16), bw, bh, label, col,
-        () => this.scene.start('Game', { level: i, lives: 3 }));
+      const x = cx + (colI === 0 ? -1 : 1) * (lw / 2 + 6);
+      const y = gridTop + lh / 2 + rowI * (lh + gap);
+      makeButton(this, x, y, lw, lh, (i + 1) + ' · ' + lvl.name, PALETTES[lvl.palette].accent,
+        () => this.scene.start('Game', { level: i, lives: 3 }),
+        best ? '★ ' + fmtTime(best) : 'ej klarad');
     });
 
-    this.add.text(cx, startY + LEVELS.length * (bh + 16) + 4,
-      'BANA 4–' + TOTAL_PLANNED + ' · KOMMER SNART', {
-      fontFamily: 'Arial, sans-serif',
-      fontSize: Math.round(Math.min(W * 0.032, 15)) + 'px',
-      color: '#5a6aa0',
-    }).setOrigin(0.5);
+    if (LEVELS.length < TOTAL_PLANNED) {
+      this.add.text(cx, gridBottom + 8,
+        'BANA ' + (LEVELS.length + 1) + '–' + TOTAL_PLANNED + ' · KOMMER SNART', {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: Math.round(Math.min(W * 0.032, 15)) + 'px',
+        color: '#5a6aa0',
+      }).setOrigin(0.5);
+    }
 
     // styrning
     let y = H * 0.78;
@@ -655,7 +925,7 @@ class GameScene extends Phaser.Scene {
     this.engine.emitting = false;
     const t = this.runTime;
     const best = GameState.bestTimes[this.levelIndex];
-    if (!best || t < best) GameState.bestTimes[this.levelIndex] = t;
+    if (!best || t < best) { GameState.bestTimes[this.levelIndex] = t; saveBest(); }
 
     this.time.delayedCall(1100, () => {
       const hasNext = this.levelIndex + 1 < LEVELS.length;
