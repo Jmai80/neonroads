@@ -8,11 +8,44 @@
   html, body { margin:0; padding:0; height:100%; background:#04020e; overflow:hidden; touch-action:none; }
   #game { width:100vw; height:100vh; }
   canvas { display:block; }
+  /* Topplistan: HTML ovanpå spelet, i samma neonstil */
+  #ui { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(2,4,20,.78); z-index:10;
+        padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); font-family:Arial, sans-serif; color:#eaf6ff; }
+  #ui.on { display:flex; }
+  #ui [hidden] { display:none !important; }
+  .nr-card { width:min(420px, 100%); max-height:100%; overflow-y:auto; background:#0a1030f2; border:2px solid #00e5ff; border-radius:18px;
+             box-shadow:0 0 24px #00e5ff66, inset 0 0 18px #00e5ff22; padding:20px 20px 22px; text-align:center; box-sizing:border-box; }
+  .nr-card h2 { font:900 clamp(30px, 8vw, 44px)/1 "Arial Black", Arial, sans-serif; margin:0 0 6px; color:#fff; text-shadow:0 0 14px #00e5ff, 0 0 2px #00e5ff; }
+  .nr-time { font:900 40px/1.1 "Arial Black", Arial, sans-serif; color:#8fe9ff; margin:4px 0; }
+  .nr-sub { color:#9fb3e8; font-size:15px; margin:2px 0 0; min-height:19px; }
+  .nr-rec { display:inline-block; color:#04020e; background:#ffe600; font:900 14px "Arial Black", Arial; padding:4px 10px; border-radius:8px; margin-top:6px; }
+  .nr-save { display:flex; gap:8px; margin-top:14px; }
+  .nr-save input { flex:1; min-width:0; font:700 17px Arial, sans-serif; color:#eaf6ff; background:#04020e; border:2px solid #4d6cff; border-radius:12px; padding:10px 12px; outline:none; }
+  .nr-save input:focus { border-color:#00e5ff; box-shadow:0 0 10px #00e5ff66; }
+  .nr-btn { font:900 16px "Arial Black", Arial, sans-serif; color:#eaf6ff; background:#0a1030; border:2px solid var(--c, #00e5ff); border-radius:12px;
+            padding:12px 16px; min-height:46px; cursor:pointer; }
+  .nr-btn:hover, .nr-btn:focus-visible { box-shadow:0 0 12px var(--c, #00e5ff); outline:none; }
+  .nr-btn:disabled { opacity:.5; cursor:default; }
+  .nr-btns { display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+  .nr-list { list-style:none; margin:12px 0 0; padding:0; text-align:left; }
+  .nr-list li { display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:10px; font-size:16px; }
+  .nr-list li:nth-child(odd) { background:#ffffff08; }
+  .nr-list li.me { background:#ffe60026; box-shadow:inset 0 0 0 1px #ffe60088; }
+  .nr-list .p { width:24px; font:900 16px "Arial Black", Arial; color:#8fe9ff; }
+  .nr-list li:nth-child(1) .p { color:#ffe600; } .nr-list li:nth-child(2) .p { color:#d6e2ff; } .nr-list li:nth-child(3) .p { color:#ffa53d; }
+  .nr-list .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nr-list .t { font:900 16px "Arial Black", Arial; font-variant-numeric:tabular-nums; }
+  .nr-list .tom { justify-content:center; color:#9fb3e8; background:none; }
+  .nr-tabs { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:12px; }
+  .nr-tabs button { font:900 15px "Arial Black", Arial; color:#9fb3e8; background:#04020e; border:2px solid #26305e; border-radius:10px; padding:8px 0; cursor:pointer; }
+  .nr-tabs button[aria-selected="true"] { color:#04020e; background:var(--c); border-color:var(--c); }
+  .nr-lvl { font:900 16px "Arial Black", Arial; color:var(--c); margin-top:14px; letter-spacing:1px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
 </head>
 <body>
 <div id="game"></div>
+<div id="ui" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
 
@@ -598,7 +631,7 @@ const Music = (() => {
   }
 
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => window.addEventListener(ev, unlock, { passive: true }));
-  window.addEventListener('keydown', e => { if (e.key === 'm' || e.key === 'M') toggle(); });
+  window.addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !(e.target && e.target.tagName === 'INPUT')) toggle(); });
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) ctx.suspend(); else ctx.resume();
@@ -635,6 +668,147 @@ const Music = (() => {
     get on() { return on; },
   };
 })();
+
+
+/* =========================================================================
+   TOPPLISTA — tabellen neonroads_highscores i Supabase-projektet cityguess.
+   En lista per bana, snabbast tid vinner. Vyn neonroads_rekord ger
+   banrekordet till menyn. Databasen stoppar omöjligt snabba tider.
+   ========================================================================= */
+const LB = (() => {
+  const URL_ = 'https://jisleyrtpojsfjtlbplp.supabase.co/rest/v1/';
+  const KEY = 'sb_publishable_ts0hUrMnRc00kDfzeAZXsg_SZBQeETG';
+  const head = x => Object.assign({ apikey: KEY, Authorization: 'Bearer ' + KEY }, x || {});
+  async function call(path, opts, ms) {
+    const c = new AbortController(), to = setTimeout(() => c.abort(), ms || 7000);
+    try { const r = await fetch(URL_ + path, Object.assign({}, opts, { signal: c.signal })); if (!r.ok) throw new Error('Supabase ' + r.status); return r; }
+    finally { clearTimeout(to); }
+  }
+  return {
+    clean: s => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16),
+    async top(level, n) {
+      const r = await call('neonroads_highscores?select=id,name,time_ms&level=eq.' + level + '&order=time_ms.asc,created_at.asc&limit=' + n, { headers: head() });
+      return r.json();
+    },
+    async rank(level, ms) {
+      const r = await call('neonroads_highscores?select=id&level=eq.' + level + '&time_ms=lt.' + ms + '&limit=1', { headers: head({ Prefer: 'count=exact' }) });
+      const n = Number((r.headers.get('content-range') || '').split('/')[1]);
+      return Number.isFinite(n) ? n + 1 : null;
+    },
+    async save(name, level, ms) {
+      const r = await call('neonroads_highscores', { method: 'POST', headers: head({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+        body: JSON.stringify({ name, level, time_ms: ms }) });
+      return (await r.json())[0];
+    },
+    async records() {
+      const r = await call('neonroads_rekord?select=level,name,time_ms', { headers: head() });
+      const out = {}; for (const row of await r.json()) out[row.level] = row; return out;
+    },
+  };
+})();
+
+function fmtMs(ms) {
+  const t = ms / 1000, m = Math.floor(t / 60), s = (t - m * 60).toFixed(2);
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+const hexCss = c => '#' + c.toString(16).padStart(6, '0');
+
+// HTML-kortet ovanpå spelet. Medan det visas tar Phaser inte emot tangenter,
+// så att man kan skriva mellanslag i namnet.
+const UI = {
+  el: null, scene: null,
+  open(scene, html) {
+    this.el = this.el || document.getElementById('ui');
+    this.scene = scene;
+    if (scene && scene.input && scene.input.keyboard) { scene.input.keyboard.enabled = false; scene.input.keyboard.disableGlobalCapture(); }
+    this.el.innerHTML = '<div class="nr-card">' + html + '</div>';
+    this.el.classList.add('on');
+    // Tangenttryck i namnrutan ska inte nå spelet (mellanslag = hopp, M = musik)
+    if (!this.el._stopKeys) {
+      this.el._stopKeys = true;
+      for (const ev of ['keydown', 'keyup', 'keypress']) this.el.addEventListener(ev, e => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
+    }
+    return this.el;
+  },
+  close() {
+    if (!this.el) return;
+    this.el.classList.remove('on'); this.el.innerHTML = '';
+    const sc = this.scene; this.scene = null;
+    if (sc && sc.input && sc.input.keyboard) { sc.input.keyboard.enabled = true; sc.input.keyboard.enableGlobalCapture(); }
+  },
+};
+
+function renderList(ol, rows, meId) {
+  ol.innerHTML = '';
+  if (!rows.length) { ol.innerHTML = '<li class="tom">Ingen tid ännu. Bli först!</li>'; return; }
+  rows.forEach((r, i) => {
+    const li = document.createElement('li'); if (r.id === meId) li.className = 'me';
+    const p = document.createElement('span'); p.className = 'p'; p.textContent = i + 1;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = r.name;
+    const t = document.createElement('span'); t.className = 't'; t.textContent = fmtMs(r.time_ms);
+    li.append(p, n, t); ol.appendChild(li);
+  });
+}
+
+// Topplistesidan med flikar för varje bana
+function openLeaderboard(scene, startLevel) {
+  const tabs = LEVELS.map((l, i) => `<button role="tab" data-i="${i}" style="--c:${hexCss(PALETTES[l.palette].accent)}">${i + 1}</button>`).join('');
+  const el = UI.open(scene, `<h2>TOPPLISTA</h2><div class="nr-tabs" role="tablist">${tabs}</div>
+    <div class="nr-lvl" id="lbLvl"></div><p class="nr-sub" id="lbMsg"></p><ol class="nr-list" id="lbList"></ol>
+    <div class="nr-btns"><button class="nr-btn" id="lbClose" style="--c:#4d6cff">STÄNG</button></div>`);
+  const show = async i => {
+    el.querySelectorAll('.nr-tabs button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.i === i)));
+    const lvlEl = el.querySelector('#lbLvl');
+    lvlEl.textContent = 'BANA ' + (i + 1) + ' · ' + LEVELS[i].name; lvlEl.style.setProperty('--c', hexCss(PALETTES[LEVELS[i].palette].accent));
+    const msg = el.querySelector('#lbMsg'), list = el.querySelector('#lbList');
+    msg.textContent = 'Laddar …'; list.innerHTML = '';
+    try { const rows = await LB.top(i + 1, 10); msg.textContent = 'De tio snabbaste'; renderList(list, rows, null); }
+    catch (e) { msg.textContent = 'Topplistan gick inte att hämta. Kolla nätet.'; }
+  };
+  el.querySelectorAll('.nr-tabs button').forEach(b => b.addEventListener('click', () => show(+b.dataset.i)));
+  el.querySelector('#lbClose').addEventListener('click', () => UI.close());
+  el.onkeydown = e => { if (e.key === 'Escape') UI.close(); };
+  show(startLevel || 0);
+  el.querySelector('#lbClose').focus();
+}
+
+// Kortet när en bana är klar: tid, spara i topplistan, och vidare
+function openFinish(scene, levelIndex, t, personal) {
+  const ms = Math.round(t * 1000), hasNext = levelIndex + 1 < LEVELS.length;
+  const el = UI.open(scene, `<h2>BANA KLAR!</h2>
+    <div class="nr-sub">BANA ${levelIndex + 1} · ${LEVELS[levelIndex].name}</div>
+    <div class="nr-time">${fmtMs(ms)}</div>${personal ? '<span class="nr-rec">NYTT PERSONLIGT REKORD ★</span>' : ''}
+    <div class="nr-save" id="fSave"><input id="fName" maxlength="16" placeholder="Ditt namn" autocomplete="off" aria-label="Ditt namn till topplistan">
+      <button class="nr-btn" id="fBtn" style="--c:#ffe600">SPARA</button></div>
+    <p class="nr-sub" id="fMsg" aria-live="polite">Spara din tid i topplistan!</p><ol class="nr-list" id="fList" hidden></ol>
+    <div class="nr-btns">${hasNext ? '<button class="nr-btn" id="fNext" style="--c:#00ffc8">NÄSTA BANA →</button>' : ''}
+      <button class="nr-btn" id="fAgain" style="--c:#ffe600">KÖR IGEN</button>
+      <button class="nr-btn" id="fMenu" style="--c:#4d6cff">TILL MENYN</button></div>`);
+  const name = el.querySelector('#fName'), btn = el.querySelector('#fBtn'), msg = el.querySelector('#fMsg'), list = el.querySelector('#fList');
+  try { name.value = localStorage.getItem('neonroads_name') || ''; } catch (e) {}
+  let saved = false;
+  const save = async () => {
+    if (saved) return;
+    const n = LB.clean(name.value);
+    if (!n) { msg.textContent = 'Skriv ditt namn först.'; name.focus(); return; }
+    try { localStorage.setItem('neonroads_name', n); } catch (e) {}
+    btn.disabled = true; msg.textContent = 'Sparar …';
+    try {
+      const row = await LB.save(n, levelIndex + 1, ms); saved = true;
+      el.querySelector('#fSave').hidden = true;
+      const [rank, rows] = await Promise.all([LB.rank(levelIndex + 1, ms).catch(() => null), LB.top(levelIndex + 1, 5)]);
+      msg.textContent = rank ? (rank === 1 ? 'Sparat! Du har banrekordet! 🏆' : 'Sparat! Du är på plats ' + rank + '.') : 'Sparat!';
+      renderList(list, rows, row && row.id); list.hidden = false;
+    } catch (e) { btn.disabled = false; msg.textContent = 'Det gick inte att spara. Kolla nätet och försök igen.'; }
+  };
+  btn.addEventListener('click', save);
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  const go = fn => () => { UI.close(); fn(); };
+  if (hasNext) el.querySelector('#fNext').addEventListener('click', go(() => scene.scene.start('Game', { level: levelIndex + 1, lives: 3 })));
+  el.querySelector('#fAgain').addEventListener('click', go(() => scene.scene.restart({ level: levelIndex, lives: 3 })));
+  el.querySelector('#fMenu').addEventListener('click', go(() => scene.scene.start('Menu')));
+  (hasNext ? el.querySelector('#fNext') : el.querySelector('#fAgain')).focus();
+}
 
 // ---- hjälpfunktioner ------------------------------------------------------
 function shade(color, f) {
@@ -786,15 +960,32 @@ class MenuScene extends Phaser.Scene {
     const gridTop = H * 0.27, gridBottom = H * 0.73;
     const lh = Math.min(56, (gridBottom - gridTop - (perCol - 1) * gap) / perCol);
     const lw = Math.min((W * 0.94 - 12) / 2, 270);
+    const levelBtns = [];
     LEVELS.forEach((lvl, i) => {
       const colI = Math.floor(i / perCol), rowI = i % perCol;
       const best = GameState.bestTimes[i];
       const x = cx + (colI === 0 ? -1 : 1) * (lw / 2 + 6);
       const y = gridTop + lh / 2 + rowI * (lh + gap);
-      makeButton(this, x, y, lw, lh, (i + 1) + ' · ' + lvl.name, PALETTES[lvl.palette].accent,
+      levelBtns[i] = makeButton(this, x, y, lw, lh, (i + 1) + ' · ' + lvl.name, PALETTES[lvl.palette].accent,
         () => this.scene.start('Game', { level: i, lives: 3 }),
         best ? '★ ' + fmtTime(best) : 'ej klarad');
     });
+
+    // Banrekorden från topplistan läggs till under varje bana när de har hämtats
+    LB.records().then(recs => {
+      levelBtns.forEach((btn, i) => {
+        const rec = recs[i + 1], sub = btn && btn.scene && btn.list[2];
+        if (!rec || !sub) return;
+        const best = GameState.bestTimes[i];
+        sub.setText((best ? '★ ' + fmtTime(best) + '  ·  ' : '') + '🏆 ' + fmtTime(rec.time_ms / 1000));
+      });
+    }).catch(() => {});
+
+    const lbt = this.add.text(14, 14, '🏆 TOPPLISTA', {
+      fontFamily: '"Arial Black", Arial', fontSize: Math.round(Math.min(W * 0.03, 15)) + 'px', color: '#ffe600',
+      backgroundColor: '#0a1030', padding: { x: 10, y: 6 },
+    }).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+    lbt.on('pointerup', () => openLeaderboard(this, 0));
 
     if (LEVELS.length < TOTAL_PLANNED) {
       this.add.text(cx, gridBottom + 8,
@@ -1123,15 +1314,9 @@ class GameScene extends Phaser.Scene {
     if (!best || t < best) { GameState.bestTimes[this.levelIndex] = t; saveBest(); }
 
     this.time.delayedCall(1100, () => {
-      const hasNext = this.levelIndex + 1 < LEVELS.length;
-      const btns = [];
-      if (hasNext) btns.push({
-        label: 'NÄSTA BANA →', color: 0x00ffc8,
-        cb: () => this.scene.start('Game', { level: this.levelIndex + 1, lives: 3 })
-      });
-      btns.push({ label: 'KÖR IGEN', color: 0xffe600, cb: () => this.scene.restart({ level: this.levelIndex, lives: 3 }) });
-      btns.push({ label: 'TILL MENYN', color: 0x4d6cff, cb: () => this.scene.start('Menu') });
-      this.showPanel('BANA KLAR!', 'Tid ' + fmtTime(t) + (t <= (best || Infinity) ? '  ·  NYTT REKORD ★' : ''), btns);
+      if (this.over) return;
+      this.over = true;
+      openFinish(this, this.levelIndex, t, !best || t < best);
     });
   }
 
